@@ -1,0 +1,426 @@
+{% extends "base.html" %}
+
+{% block title %}Пациенты - Кабинет доктора Попова{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2 class="page-title">
+        <i class="fas fa-users"></i> Управление пациентами
+    </h2>
+    
+    <div class="header-actions">
+        <div class="search-box" style="flex: 1; max-width: 400px;">
+            <input 
+                type="text" 
+                class="form-control search-input" 
+                placeholder="🔍 Поиск по ФИО, телефону..." 
+                id="searchInput"
+                onkeyup="searchPatients()"
+            >
+        </div>
+        <div class="filters" style="display: flex; gap: 10px; align-items: center;">
+            <select class="form-select" id="statusFilter" onchange="filterPatients()" style="width: auto;">
+                <option value="all">Все статусы</option>
+                <option value="new">Новые</option>
+                <option value="confirmed">Активные</option>
+                <option value="archived">Архивные</option>
+            </select>
+            <a href="/create-patient" class="btn btn-primary">
+                <i class="fas fa-user-plus"></i> Новый пациент
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Расширенная статистика -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-icon" style="background: var(--gradient-primary);">
+            <i class="fas fa-users"></i>
+        </div>
+        <div class="stat-info">
+            <div class="stat-number">{{ stats.total_patients }}</div>
+            <div class="stat-label">Всего пациентов</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon" style="background: var(--gradient-success);">
+            <i class="fas fa-user-plus"></i>
+        </div>
+        <div class="stat-info">
+            <div class="stat-number">{{ stats.new_patients }}</div>
+            <div class="stat-label">Новых пациентов</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon" style="background: var(--gradient-warning);">
+            <i class="fas fa-calendar-check"></i>
+        </div>
+        <div class="stat-info">
+            <div class="stat-number">{{ stats.today_appointments }}</div>
+            <div class="stat-label">Записей сегодня</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon" style="background: var(--gradient-secondary);">
+            <i class="fas fa-calendar-week"></i>
+        </div>
+        <div class="stat-info">
+            <div class="stat-number">{{ stats.total_patients }}</div>
+            <div class="stat-label">Активных пациентов</div>
+        </div>
+    </div>
+</div>
+
+<!-- Список пациентов -->
+<div class="card">
+    <div class="card-header">
+        <h4><i class="fas fa-list"></i> Список пациентов</h4>
+        <div style="display: flex; gap: 10px; align-items: center;">
+            <span class="text-muted" id="patientCount">{{ patients|length }} пациентов</span>
+        </div>
+    </div>
+    <div class="card-body">
+        <div class="patient-list" id="patientList">
+            {% for patient in patients %}
+            <div class="patient-item {% if patient.status == 'new' %}status-new{% elif patient.status == 'confirmed' %}status-confirmed{% else %}status-archived{% endif %}" 
+                 data-status="{{ patient.status }}"
+                 onclick="location.href='/patients/{{ patient.id }}'">
+                <div class="status-indicator"></div>
+                <div class="patient-info">
+                    <div class="patient-name">{{ patient.last_name }} {{ patient.first_name }}</div>
+                    <div class="patient-details">
+                        <div class="patient-contacts">
+                            <span class="phone"><i class="fas fa-phone"></i> {{ patient.phone or 'Телефон не указан' }}</span>
+                            {% if patient.parent_phone %}
+                            <span class="parent-phone"><i class="fas fa-mobile-alt"></i> {{ patient.parent_phone }}</span>
+                            {% endif %}
+                        </div>
+                        <div class="patient-meta">
+                            <span class="birth-date">
+                                <i class="fas fa-birthday-cake"></i> 
+                                {% if patient.birth_date %}
+                                    {{ patient.birth_date.strftime('%d.%m.%Y') }} ({{ calculate_age(patient.birth_date) }} лет)
+                                {% else %}
+                                    Дата рождения не указана
+                                {% endif %}
+                            </span>
+                            <span class="parent-name">
+                                <i class="fas fa-user-friends"></i> 
+                                {{ patient.parent_name or 'Родитель не указан' }}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+                <div class="patient-status">
+                    {% if patient.status == 'new' %}
+                    <span class="status-badge status-new">
+                        <i class="fas fa-clock"></i> НОВЫЙ
+                    </span>
+                    {% elif patient.status == 'confirmed' %}
+                    <span class="status-badge status-confirmed">
+                        <i class="fas fa-check-circle"></i> АКТИВНЫЙ
+                    </span>
+                    {% else %}
+                    <span class="status-badge status-archived">
+                        <i class="fas fa-archive"></i> АРХИВНЫЙ
+                    </span>
+                    {% endif %}
+                </div>
+            </div>
+            {% else %}
+            <div class="text-center py-5">
+                <i class="fas fa-users fa-4x text-muted mb-3"></i>
+                <h4 class="text-gradient">Пациентов пока нет</h4>
+                <p class="text-muted mb-4">Добавьте первого пациента чтобы начать работу</p>
+                <a href="/create-patient" class="btn btn-primary">
+                    <i class="fas fa-plus"></i> Добавить пациента
+                </a>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<!-- Модальное окно быстрого просмотра -->
+<div id="patientQuickView" class="modal">
+    <div class="modal-content">
+        <h3>Быстрый просмотр пациента</h3>
+        <div id="quickViewContent">
+            <!-- Контент будет заполнен JavaScript -->
+        </div>
+        <div class="form-actions">
+            <button type="button" class="btn btn-secondary" onclick="closeModal('patientQuickView')">Закрыть</button>
+            <button type="button" class="btn btn-primary" id="quickViewEditBtn">Редактировать</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Поиск пациентов
+function searchPatients() {
+    const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+    const patientItems = document.querySelectorAll('.patient-item');
+    let visibleCount = 0;
+    
+    patientItems.forEach(item => {
+        const patientName = item.querySelector('.patient-name').textContent.toLowerCase();
+        const patientPhone = item.querySelector('.phone').textContent.toLowerCase();
+        const parentPhone = item.querySelector('.parent-phone') ? item.querySelector('.parent-phone').textContent.toLowerCase() : '';
+        const parentName = item.querySelector('.parent-name').textContent.toLowerCase();
+        
+        if (patientName.includes(searchTerm) || 
+            patientPhone.includes(searchTerm) || 
+            parentPhone.includes(searchTerm) ||
+            parentName.includes(searchTerm)) {
+            item.style.display = 'flex';
+            visibleCount++;
+        } else {
+            item.style.display = 'none';
+        }
+    });
+    
+    document.getElementById('patientCount').textContent = visibleCount + ' пациентов';
+}
+
+// Фильтрация по статусу
+function filterPatients() {
+    const statusFilter = document.getElementById('statusFilter').value;
+    const patientItems = document.querySelectorAll('.patient-item');
+    let visibleCount = 0;
+    
+    patientItems.forEach(item => {
+        const patientStatus = item.getAttribute('data-status');
+        
+        if (statusFilter === 'all' || patientStatus === statusFilter) {
+            item.style.display = 'flex';
+            visibleCount++;
+        } else {
+            item.style.display = 'none';
+        }
+    });
+    
+    document.getElementById('patientCount').textContent = visibleCount + ' пациентов';
+}
+
+// Быстрый просмотр пациента
+async function showQuickView(patientId) {
+    try {
+        const response = await fetch(`/api/patients/${patientId}`);
+        const patient = await response.json();
+        
+        const content = `
+            <div class="quick-view-content">
+                <div class="row mb-3">
+                    <div class="col-6">
+                        <strong>ФИО:</strong> ${patient.last_name} ${patient.first_name}
+                    </div>
+                    <div class="col-6">
+                        <strong>Телефон:</strong> ${patient.phone || 'Не указан'}
+                    </div>
+                </div>
+                <div class="row mb-3">
+                    <div class="col-6">
+                        <strong>Дата рождения:</strong> ${patient.birth_date ? new Date(patient.birth_date).toLocaleDateString('ru-RU') : 'Не указана'}
+                    </div>
+                    <div class="col-6">
+                        <strong>Возраст:</strong> ${patient.birth_date ? calculateAge(patient.birth_date) : 'Неизвестно'}
+                    </div>
+                </div>
+                <div class="row mb-3">
+                    <div class="col-6">
+                        <strong>Родитель:</strong> ${patient.parent_name || 'Не указан'}
+                    </div>
+                    <div class="col-6">
+                        <strong>Контакты:</strong> ${patient.parent_phone || 'Не указаны'}
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-12">
+                        <strong>Статус:</strong> 
+                        <span class="status-badge ${patient.status === 'new' ? 'status-new' : patient.status === 'confirmed' ? 'status-confirmed' : 'status-archived'}">
+                            ${patient.status === 'new' ? 'НОВЫЙ' : patient.status === 'confirmed' ? 'АКТИВНЫЙ' : 'АРХИВНЫЙ'}
+                        </span>
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        document.getElementById('quickViewContent').innerHTML = content;
+        document.getElementById('quickViewEditBtn').onclick = function() {
+            location.href = `/patients/${patientId}`;
+        };
+        
+        showModal('patientQuickView');
+    } catch (error) {
+        console.error('Ошибка загрузки данных пациента:', error);
+        alert('Ошибка загрузки данных пациента');
+    }
+}
+
+// Вспомогательная функция для расчета возраста
+function calculateAge(birthDate) {
+    const today = new Date();
+    const birth = new Date(birthDate);
+    let age = today.getFullYear() - birth.getFullYear();
+    const monthDiff = today.getMonth() - birth.getMonth();
+    
+    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birth.getDate())) {
+        age--;
+    }
+    
+    return age + ' лет';
+}
+
+// Инициализация при загрузке
+document.addEventListener('DOMContentLoaded', function() {
+    // Добавляем обработчики для быстрого просмотра
+    const patientItems = document.querySelectorAll('.patient-item');
+    patientItems.forEach(item => {
+        item.addEventListener('contextmenu', function(e) {
+            e.preventDefault();
+            const patientId = this.getAttribute('onclick').match(/\/patients\/(\d+)/)[1];
+            showQuickView(patientId);
+        });
+    });
+    
+    // Добавляем подсказку
+    const patientList = document.getElementById('patientList');
+    if (patientItems.length > 0) {
+        patientList.style.minHeight = '200px';
+    }
+});
+
+// Стили для быстрого просмотра
+const quickViewStyles = `
+    .quick-view-content {
+        padding: 10px 0;
+    }
+    .quick-view-content .row {
+        margin-bottom: 15px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid #f0f0f0;
+    }
+    .quick-view-content .row:last-child {
+        border-bottom: none;
+    }
+    .patient-item {
+        display: flex;
+        align-items: center;
+        padding: 15px;
+        border-bottom: 1px solid var(--gray-light);
+        cursor: pointer;
+        transition: all 0.3s ease;
+        gap: 15px;
+    }
+    .patient-item:hover {
+        background: var(--gray-lighter);
+        transform: translateX(5px);
+    }
+    .patient-item:last-child {
+        border-bottom: none;
+    }
+    .status-indicator {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        flex-shrink: 0;
+    }
+    .status-indicator.status-new {
+        background: var(--danger);
+    }
+    .status-indicator.status-confirmed {
+        background: var(--success);
+    }
+    .status-indicator.status-archived {
+        background: var(--secondary);
+    }
+    .patient-info {
+        flex: 1;
+        min-width: 0;
+    }
+    .patient-name {
+        font-weight: 600;
+        color: var(--dark);
+        font-size: 1.1rem;
+        margin-bottom: 5px;
+    }
+    .patient-details {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+    }
+    .patient-contacts, .patient-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 15px;
+        font-size: 0.85rem;
+        color: var(--gray-medium);
+    }
+    .patient-contacts span, .patient-meta span {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+    }
+    .patient-status {
+        flex-shrink: 0;
+    }
+    .status-badge {
+        padding: 4px 12px;
+        border-radius: 12px;
+        font-size: 0.8rem;
+        font-weight: 600;
+        text-align: center;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+    }
+    .status-badge.status-new {
+        background: var(--danger);
+        color: white;
+    }
+    .status-badge.status-confirmed {
+        background: var(--success);
+        color: white;
+    }
+    .status-badge.status-archived {
+        background: var(--secondary);
+        color: white;
+    }
+    .header-actions {
+        display: flex;
+        gap: 20px;
+        align-items: center;
+        margin-bottom: 20px;
+        flex-wrap: wrap;
+    }
+    @media (max-width: 768px) {
+        .patient-item {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 10px;
+        }
+        .patient-status {
+            align-self: flex-start;
+        }
+        .header-actions {
+            flex-direction: column;
+            align-items: stretch;
+        }
+        .search-box {
+            max-width: 100% !important;
+        }
+        .filters {
+            justify-content: space-between;
+        }
+    }
+`;
+
+// Добавляем стили в документ
+const styleSheet = document.createElement('style');
+styleSheet.textContent = quickViewStyles;
+document.head.appendChild(styleSheet);
+</script>
+{% endblock %}
